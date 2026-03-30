@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR Code 數字反應遊戲</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- HTML5-QRCode Library -->
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f0fdf4;
+        }
+        .animate-pop {
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.5); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        /* 隱藏掃描器預設的一些無用UI */
+        #reader__dashboard_section_csr { display: none !important; }
+        #reader__dashboard_section_swaplink { display: none !important; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+
+    <!-- 頂部裝飾列 -->
+    <div class="fixed top-0 left-0 w-full h-2 bg-green-500"></div>
+
+    <div class="max-w-md w-full bg-white rounded-3xl shadow-xl overflow-hidden relative border border-gray-100">
+        
+        <!-- ================= 開始畫面 ================= -->
+        <div id="start-screen" class="p-8 flex flex-col items-center text-center">
+            <div class="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mb-4">
+                <svg class="w-10 h-10 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm14 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path></svg>
+            </div>
+            <h1 class="text-3xl font-black text-gray-800 mb-2">數字反應遊戲</h1>
+            <p class="text-gray-500 mb-6 font-medium">請準備好數字 3 與 4 的 QR Code<br>看到題目時，掃描對應的 QR Code 拿分！<br><span class="text-sm text-green-600">共 5 題，每題 20 分</span></p>
+            
+            <button onclick="startGame()" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-4 px-8 rounded-2xl shadow-lg transform transition active:scale-95 text-xl">
+                開始挑戰
+            </button>
+
+            <!-- 提供 QR Code 給玩家準備 -->
+            <div class="mt-8 pt-6 border-t border-gray-100 w-full">
+                <p class="text-sm text-gray-400 mb-4">遊戲道具（可用另一台手機拍照備用）</p>
+                <div class="flex justify-around">
+                    <div class="flex flex-col items-center">
+                        <img src="https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=3" alt="QR 3" class="border p-1 rounded-lg">
+                        <span class="mt-2 font-bold text-gray-600">數字 3</span>
+                    </div>
+                    <div class="flex flex-col items-center">
+                        <img src="https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=4" alt="QR 4" class="border p-1 rounded-lg">
+                        <span class="mt-2 font-bold text-gray-600">數字 4</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+
+        <!-- ================= 遊戲畫面 ================= -->
+        <div id="game-screen" class="hidden flex flex-col w-full">
+            
+            <!-- 遊戲資訊列 (HUD) -->
+            <div class="bg-gray-800 text-white px-6 py-4 flex justify-between items-center rounded-b-3xl shadow-md z-10">
+                <div class="font-bold text-lg text-gray-300">
+                    第 <span id="ui-question-num" class="text-white text-2xl">1</span>/5 題
+                </div>
+                <div class="font-bold text-lg text-green-400">
+                    得分: <span id="ui-score" class="text-white text-2xl">0</span>
+                </div>
+            </div>
+
+            <div class="p-6 flex flex-col items-center flex-grow">
+                <!-- 題目顯示區 -->
+                <div class="text-center mb-4">
+                    <p class="text-gray-500 font-bold mb-1">請出示對應的 QR Code</p>
+                    <div id="ui-target-number" class="text-8xl font-black text-blue-600 drop-shadow-md animate-pop">
+                        ?
+                    </div>
+                </div>
+
+                <!-- 攝影機掃描區 -->
+                <div class="relative w-full max-w-[300px] aspect-square rounded-2xl overflow-hidden shadow-inner border-4 border-gray-200 bg-black flex items-center justify-center">
+                    <div id="reader" class="w-full h-full"></div>
+                    
+                    <!-- 掃描結果回饋 (絕對定位蓋在畫面上) -->
+                    <div id="feedback-overlay" class="hidden absolute inset-0 bg-white/90 backdrop-blur-sm flex flex-col items-center justify-center z-20 animate-pop">
+                        <div id="feedback-icon" class="text-6xl mb-2">✅</div>
+                        <h2 id="feedback-text" class="text-2xl font-bold text-green-600">答對了！</h2>
+                        <p id="feedback-points" class="text-lg font-bold text-green-500 mt-1">+20 分</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+
+        <!-- ================= 結算畫面 ================= -->
+        <div id="end-screen" class="hidden p-8 flex flex-col items-center text-center">
+            <div class="w-24 h-24 bg-yellow-100 rounded-full flex items-center justify-center mb-4 mt-4">
+                <span class="text-5xl">🏆</span>
+            </div>
+            <h1 class="text-3xl font-black text-gray-800 mb-2">遊戲結束</h1>
+            <p class="text-gray-500 font-medium mb-2">你的最終得分是</p>
+            
+            <div class="text-7xl font-black text-green-500 mb-8 drop-shadow-md">
+                <span id="ui-final-score">100</span>
+            </div>
+
+            <button onclick="resetGame()" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-4 px-8 rounded-2xl shadow-lg transform transition active:scale-95 text-xl">
+                再玩一次
+            </button>
+        </div>
+
+    </div>
+
+    <!-- JavaScript 遊戲邏輯 -->
+    <script>
+        // --- 遊戲狀態 ---
+        const TOTAL_QUESTIONS = 5;
+        const POINTS_PER_Q = 20;
+        
+        let currentQuestion = 0;
+        let score = 0;
+        let targetNumber = 0; // 3 或 4
+        let isProcessingScan = false;
+        let html5QrCode = null;
+
+        // --- DOM 元素 ---
+        const screens = {
+            start: document.getElementById('start-screen'),
+            game: document.getElementById('game-screen'),
+            end: document.getElementById('end-screen')
+        };
+        const ui = {
+            qNum: document.getElementById('ui-question-num'),
+            score: document.getElementById('ui-score'),
+            targetNum: document.getElementById('ui-target-number'),
+            finalScore: document.getElementById('ui-final-score'),
+            feedbackOverlay: document.getElementById('feedback-overlay'),
+            feedbackIcon: document.getElementById('feedback-icon'),
+            feedbackText: document.getElementById('feedback-text'),
+            feedbackPoints: document.getElementById('feedback-points'),
+        };
+
+        // --- 畫面切換 ---
+        function showScreen(screenName) {
+            Object.values(screens).forEach(s => s.classList.add('hidden'));
+            screens[screenName].classList.remove('hidden');
+        }
+
+        // --- 遊戲流程 ---
+        function startGame() {
+            showScreen('game');
+            currentQuestion = 0;
+            score = 0;
+            ui.score.innerText = score;
+            
+            initCamera();
+        }
+
+        function initCamera() {
+            if (!html5QrCode) {
+                html5QrCode = new Html5Qrcode("reader");
+            }
+
+            // 設定相機 (優先使用後置鏡頭 environment，若無則用前置)
+            const config = { fps: 10, qrbox: { width: 200, height: 200 } };
+            
+            html5QrCode.start({ facingMode: "environment" }, config, onScanSuccess)
+                .then(() => {
+                    nextQuestion();
+                })
+                .catch(err => {
+                    console.error("相機啟動錯誤:", err);
+                    alert("無法啟動相機，請確認您已允許瀏覽器使用相機權限！\n錯誤細節: " + err);
+                    showScreen('start'); // 退回首頁
+                });
+        }
+
+        function nextQuestion() {
+            if (currentQuestion >= TOTAL_QUESTIONS) {
+                endGame();
+                return;
+            }
+
+            currentQuestion++;
+            ui.qNum.innerText = currentQuestion;
+            
+            // 隨機產生 3 或 4
+            targetNumber = Math.random() < 0.5 ? 3 : 4;
+            
+            // 更新 UI 並觸發動畫
+            ui.targetNum.classList.remove('animate-pop');
+            void ui.targetNum.offsetWidth; // 觸發 reflow 讓動畫可重播
+            ui.targetNum.innerText = targetNumber;
+            ui.targetNum.classList.add('animate-pop');
+
+            // 解除掃描鎖定，允許玩家掃描
+            isProcessingScan = false;
+        }
+
+        function onScanSuccess(decodedText, decodedResult) {
+            // 如果正在處理結果，或是遊戲結束，則忽略掃描
+            if (isProcessingScan) return;
+            
+            isProcessingScan = true; // 鎖定掃描，避免連續觸發
+
+            const scannedValue = decodedText.trim();
+            const isCorrect = (scannedValue === targetNumber.toString());
+
+            if (isCorrect) {
+                score += POINTS_PER_Q;
+                ui.score.innerText = score;
+                showFeedback(true);
+            } else {
+                showFeedback(false, scannedValue);
+            }
+
+            // 等待 2 秒後進入下一題
+            setTimeout(() => {
+                hideFeedback();
+                nextQuestion();
+            }, 2000);
+        }
+
+        function showFeedback(isCorrect, scannedValue = "") {
+            ui.feedbackOverlay.classList.remove('hidden');
+            ui.feedbackOverlay.classList.remove('animate-pop');
+            void ui.feedbackOverlay.offsetWidth;
+            ui.feedbackOverlay.classList.add('animate-pop');
+
+            if (isCorrect) {
+                ui.feedbackIcon.innerText = "✅";
+                ui.feedbackText.innerText = "答對了！";
+                ui.feedbackText.className = "text-3xl font-black text-green-600 mt-2";
+                ui.feedbackPoints.innerText = `+${POINTS_PER_Q} 分`;
+                ui.feedbackPoints.className = "text-xl font-bold text-green-500 mt-1";
+            } else {
+                ui.feedbackIcon.innerText = "❌";
+                ui.feedbackText.innerText = "答錯了！";
+                ui.feedbackText.className = "text-3xl font-black text-red-600 mt-2";
+                ui.feedbackPoints.innerText = `你掃到了: ${scannedValue.substring(0, 5) || "無效內容"}`;
+                ui.feedbackPoints.className = "text-lg font-bold text-gray-500 mt-1";
+            }
+        }
+
+        function hideFeedback() {
+            ui.feedbackOverlay.classList.add('hidden');
+        }
+
+        function endGame() {
+            // 停止相機
+            if (html5QrCode && html5QrCode.isScanning) {
+                html5QrCode.stop().then(() => {
+                    html5QrCode.clear();
+                }).catch(err => console.error("停止相機時發生錯誤:", err));
+            }
+
+            ui.finalScore.innerText = score;
+            showScreen('end');
+        }
+
+        function resetGame() {
+            showScreen('start');
+        }
+
+    </script>
+</body>
+</html>
